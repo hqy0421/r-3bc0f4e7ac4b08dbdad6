@@ -84,6 +84,14 @@ function display(result, stage, meet) {
   const rows = table("Official classification", ["Rank", "Driver ID", "Name", "Raw", "Penalty",
     "Total", "Fastest lap", "Next round"], resultsRows(release, meet.entrants));
   board.replaceChildren(title, summary, reason, counts, rows, gapView(release, meet.entrants));
+  if (result.recheckIncomplete?.length) {
+    const warning = make("p", result.recheckIncomplete.map((entry) =>
+      `Re-review incomplete for evidence ${entry.observation} (withdrawn by ${entry.revokedBy}: ${entry.reason}).`
+      + ` This edition remains the official record and stays open for inspection; the evidence cannot be signed into a new edition until the review closes.`
+      + (entry.appeals.length ? ` Affected cases: ${entry.appeals.join(", ")}.` : "")).join(" "));
+    warning.className = "warning";
+    board.append(warning);
+  }
   if (result.sources.length) {
     board.append(installSources(result));
   }

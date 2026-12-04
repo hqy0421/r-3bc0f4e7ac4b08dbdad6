@@ -1,6 +1,7 @@
-import { requireRule } from "../tournament/model.ts";
+import { requireRule, isRevoked } from "../tournament/model.ts";
 import { integer, label, observationFor } from "../evidence/timing.ts";
 import { effectiveBasis } from "../scoring/race.ts";
+import { appealReliesOnRevoked } from "./recheck.ts";
 import type { Appeal, Claim, State, Stage } from "../tournament/model.ts";
 
 function checkBasis(state: State, stage: Stage, entrant: string, claim: Claim) {
@@ -11,13 +12,18 @@ function checkBasis(state: State, stage: Stage, entrant: string, claim: Claim) {
     requireRule(original.stage === stage.rule.id && original.entrant === entrant
       && basis.laps.get(`${entrant}/${original.lap}`)?.id === original.id, "Original evidence is not the effective lap reading");
     requireRule(replacement.id !== original.id && replacement.stage === original.stage && replacement.entrant === entrant
-      && replacement.lap === original.lap && replacement.verifier && replacement.role === "supplement", "Replacement must be verified supplemental evidence for the same lap");
+      && replacement.lap === original.lap && replacement.role === "supplement",
+      "Replacement must be supplemental evidence for the same lap");
+    requireRule(!isRevoked(replacement), "Supplemental evidence has had its approval withdrawn and is under re-review");
+    requireRule(replacement.verifier, "Replacement must be verified supplemental evidence for the same lap");
   } else {
     const penalty = basis.penalties.get(claim.penalty);
     const evidence = observationFor(state, claim.evidence);
     requireRule(penalty?.entrant === entrant && claim.requestedMs < penalty.ms, "Requested penalty must reduce the current penalty for this entrant");
-    requireRule(evidence.stage === stage.rule.id && evidence.entrant === entrant && evidence.verifier
-      && evidence.role === "supplement", "Penalty review needs verified supplemental evidence for the same entrant");
+    requireRule(evidence.stage === stage.rule.id && evidence.entrant === entrant && evidence.role === "supplement",
+      "Penalty review needs supplemental evidence for the same entrant");
+    requireRule(!isRevoked(evidence), "Supplemental evidence has had its approval withdrawn and is under re-review");
+    requireRule(evidence.verifier, "Penalty review needs verified supplemental evidence for the same entrant");
   }
 }
 
@@ -49,6 +55,10 @@ export function decideAppeal(state: State, stage: Stage, input: Record<string, u
   const outcome = input.outcome;
   requireRule(outcome === "accepted" || outcome === "denied", "Unknown decision outcome");
   const reason = label(input.reason, "Decision reason", 500);
+  // Re-checked at submission time: a page opened before a withdrawal cannot turn
+  // evidence whose approval has since been revoked into an accepted decision.
+  requireRule(!appealReliesOnRevoked(state, appeal),
+    "Cited supplemental evidence has had its approval withdrawn; re-review before deciding");
   if (outcome === "accepted") checkBasis(state, stage, appeal.entrant, appeal.claim);
   appeal.decision = { outcome, by: actor, reason, version: state.version + 1 };
   return appeal;

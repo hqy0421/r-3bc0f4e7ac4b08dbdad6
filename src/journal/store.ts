@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { requireRule, stageFor } from "../tournament/model.ts";
-import { label, recordObservation, verifyObservation } from "../evidence/timing.ts";
+import { requireRule, stageFor, migrateVerificationHistory } from "../tournament/model.ts";
+import { label, recordObservation, revokeVerification, verifyObservation } from "../evidence/timing.ts";
 import { recordPenalty } from "../scoring/race.ts";
 import { fileAppeal, decideAppeal } from "../review/appeals.ts";
 import { startStage, publishStage } from "../tournament/stages.ts";
@@ -19,6 +19,8 @@ export function applyCommand(state: State, input: Record<string, unknown>) {
     case "start": result = startStage(state, stage); break;
     case "observe": result = recordObservation(state, stage, input, actor); break;
     case "verify": result = verifyObservation(state, stage, label(input.id, "Observation"), actor); break;
+    case "revoke": result = revokeVerification(state, stage, label(input.id, "Observation"), actor,
+      label(input.reason, "Revocation reason", 500)); break;
     case "penalize": result = recordPenalty(state, stage, input, actor); break;
     case "appeal": result = fileAppeal(state, stage, input, actor); break;
     case "decide": result = decideAppeal(state, stage, input, actor); break;
@@ -39,6 +41,7 @@ export class Journal {
   constructor(seed: State, path?: string) {
     this.path = path;
     this.state = structuredClone(seed);
+    migrateVerificationHistory(this.state);
     if (path) {
       try {
         const saved = JSON.parse(readFileSync(path, "utf8"));
@@ -48,6 +51,7 @@ export class Journal {
           throw new Error("Unsupported or damaged score journal");
         }
         this.state = saved;
+        migrateVerificationHistory(this.state);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       }

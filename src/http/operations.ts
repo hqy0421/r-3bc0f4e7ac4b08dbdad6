@@ -7,6 +7,7 @@ import { stageReadiness } from "../tournament/readiness.ts";
 import { stageCoverage } from "../evidence/coverage.ts";
 import { integrityReport } from "../journal/integrity.ts";
 import { publicationFor, qualifyingReport } from "../tournament/qualifying.ts";
+import { editionRecheckNotices, recheckImpact } from "../review/recheck.ts";
 
 function values(input: URLSearchParams, allowed: readonly string[]) {
   const pairs = new Map();
@@ -53,13 +54,25 @@ const routes = new Map<string, (state: State, input: URLSearchParams) => unknown
     const stage = stageFor(state, args("stage") ?? "");
     const number = numeric(args("edition"), "edition") ?? stage.history.at(-1)?.number;
     requireRule(number !== undefined, "This stage has no official edition", 404);
+    const edition = publicationFor(state, { stage: stage.rule.id, edition: number });
+    const rechecks = editionRecheckNotices(state, stage, edition);
     return {
       version: state.version, stage: stage.rule.id, name: stage.rule.name,
-      edition: publicationFor(state, { stage: stage.rule.id, edition: number }),
+      edition,
+      recheckIncomplete: rechecks.map((block) => ({
+        observation: block.observation.id,
+        revokedBy: block.observation.verification?.at(-1)?.revoked?.by,
+        reason: block.observation.verification?.at(-1)?.revoked?.reason,
+        appeals: block.appeals.map((reference) => reference.appealId),
+      })),
       sources: qualifyingReport(state, stage.rule.id).sources.map((row) => ({
         name: row.name, stage: row.stage, whenStarted: row.editionAtStart,
       })),
     };
+  }],
+  ["/api/operations/recheck", (state, input) => {
+    const id = values(input, ["id"])("id") ?? "";
+    return recheckImpact(state, id);
   }],
 ]);
 

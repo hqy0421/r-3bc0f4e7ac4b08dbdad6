@@ -1,5 +1,6 @@
 import { effectiveStarters, requireRule } from "../tournament/model.ts";
 import { label } from "../evidence/timing.ts";
+import { appealReliesOnRevoked } from "../review/recheck.ts";
 import type { Observation, Penalty, State, Stage, Row } from "../tournament/model.ts";
 
 export const penaltyRules = { "track-limit": 4_000, "unsafe-release": 9_000 } as const;
@@ -27,7 +28,8 @@ export function effectiveBasis(state: State, stage: Stage) {
     if (item.verifier && item.role === "primary") laps.set(`${item.entrant}/${item.lap}`, item);
   }
 
-  const accepted = state.appeals.filter((item) => item.stage === stage.rule.id && item.decision?.outcome === "accepted");
+  const accepted = state.appeals.filter((item) => item.stage === stage.rule.id && item.decision?.outcome === "accepted"
+    && !appealReliesOnRevoked(state, item));
   accepted.sort((left, right) => left.decision!.version - right.decision!.version);
   for (const item of accepted) {
     const claim = item.claim;

@@ -2,6 +2,7 @@ import type { Stage, State } from "./model.ts";
 import { stageFor } from "./model.ts";
 import { stageCoverage } from "../evidence/coverage.ts";
 import { docket } from "../review/docket.ts";
+import { publicationBlocks } from "../review/recheck.ts";
 import { qualifyingReport } from "./qualifying.ts";
 import { project } from "../scoring/race.ts";
 
@@ -54,6 +55,15 @@ function resultsReadiness(state: State, stage: Stage): Condition[] {
     kind: "appeals", state: appeals.length ? "review" : "ready",
     message: appeals.length ? "Open appeals to review" : "No open appeals", ids: appeals.map((item) => item.appeal.id),
   };
+  const rechecks = publicationBlocks(state, stage).map((block) => block.observation.id);
+  const recheck: Condition = {
+    kind: "recheck",
+    state: rechecks.length ? "waiting" : "ready",
+    message: rechecks.length
+      ? "Withdrawn evidence awaits disposition before a new edition can be signed"
+      : "No open evidence re-review",
+    ids: rechecks,
+  };
   const latest = stage.history.at(-1);
   const same = latest && JSON.stringify(latest.rows) === JSON.stringify(actual.rows);
   const update: Condition = {
@@ -61,7 +71,7 @@ function resultsReadiness(state: State, stage: Stage): Condition[] {
     message: same ? "Official result matches the live projection" : "Review the first or revised classification",
     ids: actual.advance,
   };
-  return [data, opinions, update];
+  return [data, opinions, recheck, update];
 }
 
 export function stageReadiness(state: State, id: string) {
@@ -72,6 +82,7 @@ export function stageReadiness(state: State, id: string) {
     stage: id, stageName: stage.rule.name, version: state.version, state: stage.state,
     start, results,
     mayStart: stage.state === "scheduled" && start.every((check) => check.state !== "waiting"),
-    mayPublish: stage.state !== "scheduled" && results[0].state !== "waiting" && results[2].state === "review",
+    mayPublish: stage.state !== "scheduled" && results[0].state !== "waiting"
+      && results[2].state !== "waiting" && results[3].state === "review",
   };
 }

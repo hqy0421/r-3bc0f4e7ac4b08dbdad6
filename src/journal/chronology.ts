@@ -17,11 +17,16 @@ export function chronology(state: State, filter: Filters) {
   const outcomes = new Map(state.appeals
     .filter((appeal) => appeal.decision)
     .map((appeal) => [appeal.decision!.version, { id: appeal.id, outcome: appeal.decision!.outcome }] as const));
+  const revocations = new Map(state.observations
+    .flatMap((item) => (item.verification ?? [])
+      .filter((entry) => entry.revoked)
+      .map((entry) => [entry.revoked!.version, { id: item.id, reason: entry.revoked!.reason }] as const)));
   const labelled = events.map((event) => ({
     ...event,
     stageName: stages.get(event.stage) ?? event.stage,
     publication: publications.get(event.version),
     appeal: outcomes.get(event.version),
+    revocation: revocations.get(event.version),
   }));
   return {
     version: state.version,

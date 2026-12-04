@@ -12,6 +12,12 @@ export interface StageRule {
   entrants: EntrantId[];
 }
 
+export interface Verification {
+  by: string;
+  version: number;
+  revoked?: { by: string; reason: string; version: number };
+}
+
 export interface Observation {
   id: string;
   stage: StageId;
@@ -20,7 +26,10 @@ export interface Observation {
   ms: number;
   source: string;
   recorder: string;
+  /** Latest independent verification; undefined while the reading has no current approval. */
   verifier?: string;
+  /** Full approval history. The latest entry holds the current verifier and any revocation. */
+  verification?: Verification[];
   role: "primary" | "supplement";
 }
 
@@ -106,6 +115,25 @@ export function stageFor(state: State, id: string): Stage {
   const stage = state.stages.find((item) => item.rule.id === id);
   requireRule(stage, "Unknown stage", 404);
   return stage;
+}
+
+/** The reading was approved at least once, and the latest approval has been withdrawn. */
+export function isRevoked(item: Observation): boolean {
+  const latest = item.verification?.at(-1);
+  return Boolean(latest?.revoked);
+}
+
+/**
+ * Snapshots written before verification history existed only stored the current verifier.
+ * Preserve those approvals as the first (unversioned) verification entry so the audit
+ * chain and revocation rules work against older journals.
+ */
+export function migrateVerificationHistory(state: State) {
+  for (const item of state.observations) {
+    if (!item.verification) {
+      item.verification = item.verifier ? [{ by: item.verifier, version: 0 }] : [];
+    }
+  }
 }
 
 export function effectiveStarters(state: State, stage: Stage): string[] {

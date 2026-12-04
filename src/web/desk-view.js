@@ -86,6 +86,13 @@ function published(result) {
     table("Official classification", ["Rank", "Driver", "Raw", "Penalty", "Total", "Fastest", "Timing evidence"],
       document.rows.map((row) => [row.rank, row.entrant, ticks(row.rawMs), ticks(row.penaltyMs), ticks(row.totalMs),
         ticks(row.bestMs), names(row.evidence)]))];
+  if (result.recheckIncomplete?.length) {
+    const warning = make("p", result.recheckIncomplete.map((entry) =>
+      `Re-review incomplete: evidence ${entry.observation} withdrawn by ${entry.revokedBy} (${entry.reason})`
+      + (entry.appeals.length ? ` · cases ${entry.appeals.join(", ")}` : "")).join(" "));
+    warning.className = "warning";
+    view.push(warning);
+  }
   if (result.sources.length) {
     view.push(table("Source editions used at the start",
       ["Source stage", "Edition"], result.sources.map((item) => [item.name, item.whenStarted])));

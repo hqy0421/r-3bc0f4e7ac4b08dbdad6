@@ -1,10 +1,11 @@
-import { stageFor } from "../tournament/model.ts";
+import { stageFor, isRevoked } from "../tournament/model.ts";
 import type { Appeal, Observation, Stage, State } from "../tournament/model.ts";
 import { effectiveBasis } from "../scoring/race.ts";
 
 export type EvidenceUse = {
   item: Observation;
-  role: "effective" | "original" | "alternate" | "unverified";
+  role: "effective" | "original" | "alternate" | "unverified" | "revoked";
+  revoked: boolean;
   appeals: { id: string; use: string; outcome: string }[];
   publications: { number: number; used: boolean; version: number }[];
 };
@@ -34,11 +35,13 @@ export function evidenceTrail(state: State, stageId: string, entrant?: string, l
   return state.observations.filter((item) => item.stage === stageId && (!entrant || item.entrant === entrant)
     && (lap === undefined || item.lap === lap)).map((item) => {
     const active = basis.laps.get(`${item.entrant}/${item.lap}`)?.id === item.id;
-    const role = active ? "effective" : !item.verifier ? "unverified"
+    const revoked = isRevoked(item);
+    const role = active ? "effective" : revoked ? "revoked" : !item.verifier ? "unverified"
       : item.role === "primary" ? "original" : "alternate";
     return {
       item,
       role,
+      revoked,
       appeals: appeals.flatMap((appeal) => {
         const use = references(appeal, item.id);
         return use ? [{ id: appeal.id, use, outcome: appeal.decision?.outcome ?? "pending" }] : [];

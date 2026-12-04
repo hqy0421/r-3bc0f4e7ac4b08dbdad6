@@ -60,20 +60,23 @@ function evidence(report) {
   return [table(
     "Timing record trail",
     ["Reading", "Driver", "Lap", "Time", "Status", "Recorder", "Verifier", "Appeals", "Published uses"],
-    report.records.map(({ item, role, appeals, publications }) => [
-      item.id, item.entrant, item.lap, time(item.ms), role, item.recorder, item.verifier,
+    report.records.map(({ item, role, revoked, appeals, publications }) => [
+      item.id, item.entrant, item.lap, time(item.ms), role, item.recorder,
+      revoked ? `Withdrawn · ${item.verification.at(-1).revoked.by} · ${item.verification.at(-1).revoked.reason}` : (item.verifier ?? "Pending"),
       list(appeals.map((appeal) => `${appeal.id} ${appeal.use} (${appeal.outcome})`)),
       list(publications.filter((edition) => edition.used).map((edition) => edition.number)),
-    ]),
-  )];
+    ])),
+  ];
 }
 
 function appealDocket(report) {
   return [
     make("p", `${report.counts.open} pending · ${report.counts.stale} require review · ${report.counts.accepted} accepted · ${report.counts.denied} denied`),
     table("Appeals", ["Appeal", "Driver", "Type", "Status", "Requested change", "Live basis", "Published editions"],
-      report.items.map(({ appeal, status, claimedDifferenceMs, effectiveBasis, carriedEditions }) => [
-        appeal.id, appeal.entrant, appeal.claim.kind, status, time(claimedDifferenceMs), effectiveBasis,
+      report.items.map(({ appeal, status, revokedBasis, claimedDifferenceMs, effectiveBasis, carriedEditions }) => [
+        appeal.id, appeal.entrant, appeal.claim.kind,
+        revokedBasis ? `${status} · cited evidence withdrawn` : status,
+        time(claimedDifferenceMs), effectiveBasis,
         list(carriedEditions),
       ])),
   ];
@@ -120,9 +123,10 @@ function editions(report) {
 }
 
 function history(report) {
-  return [table("Chronology", ["Version", "Stage", "Action", "Operator", "Edition", "Appeal"],
+  return [table("Chronology", ["Version", "Stage", "Action", "Operator", "Edition", "Appeal", "Revocation"],
     report.events.map((row) => [row.version, row.stageName, row.kind, row.actor, row.publication,
-      row.appeal && `${row.appeal.id} ${row.appeal.outcome}`]))];
+      row.appeal && `${row.appeal.id} ${row.appeal.outcome}`,
+      row.revocation && `${row.revocation.id} withdrawn · ${row.revocation.reason}`]))];
 }
 
 const renderers = { laps: splits, evidence, docket: appealDocket, penalties, qualifying: qualification, path: sourcePath,

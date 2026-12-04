@@ -33,20 +33,43 @@ function table(headers, rows) {
   return result;
 }
 
+function verificationLabel(item) {
+  const latest = item.verification?.at(-1);
+  if (!latest) return item.verifier ?? "Pending";
+  if (latest.revoked) {
+    return `Withdrawn · ${latest.revoked.by} · ${latest.revoked.reason}`;
+  }
+  return item.verifier ?? "Pending";
+}
+
 function scores(rows) {
   return table(["Rank", "Entrant", "Raw ms", "Penalty ms", "Total ms", "Best lap ms", "Timing evidence"],
     rows.map((row) => [row.rank ?? "—", displayEntrant(row.entrant), row.rawMs, row.penaltyMs,
       row.totalMs, row.bestMs ?? "—", row.missing.length ? `Missing laps ${row.missing.join(", ")}` : row.evidence.join(", ")]));
 }
 
-function publication(record) {
+function revokedAppealIds(stage) {
+  const records = new Map(stage.observations.map((item) => [item.id, item]));
+  const cited = (appeal) => appeal.claim.kind === "lap"
+    ? [appeal.claim.original, appeal.claim.replacement] : [appeal.claim.evidence];
+  return new Set(stage.appeals.filter((appeal) => cited(appeal).some((id) => records.get(id)?.verification?.at(-1)?.revoked))
+    .map((appeal) => appeal.id));
+}
+
+function publication(record, recheckNotices) {
   const container = node("div");
   if (!record) {
     container.append(node("p", "This stage has no official results yet."));
     return container;
   }
+  const open = recheckNotices?.find((row) => row.edition === record.number)?.open ?? [];
   container.append(node("p", `Edition ${record.number} · ${record.by} · ${record.reason}`), scores(record.rows),
     node("p", `Published qualifiers · ${listEntrants(record.advance)}`));
+  if (open.length) {
+    const warning = node("p", `Re-review incomplete: this edition carries revoked evidence ${open.join(", ")}. It remains open for inspection, but that evidence cannot be signed into a new edition until disposition.`);
+    warning.className = "warning";
+    container.append(warning);
+  }
   return container;
 }
 
@@ -83,24 +106,37 @@ function render() {
     warning.className = "warning";
     byId("qualification").append(warning);
   }
-  byId("official").replaceChildren(publication(stage.official));
-  byId("history").replaceChildren(...stage.history.slice().reverse().map(publication));
+  if (stage.openRechecks?.length) {
+    const lines = stage.openRechecks.map((row) =>
+      `${row.observation} · appeals ${row.appeals.join(", ") || "—"} · editions ${row.editions.join(", ") || "—"}`);
+    const recheck = node("p", `Re-review incomplete for revoked evidence. ${lines.join(" | ")} A new edition cannot be signed until disposition closes it.`);
+    recheck.className = "warning";
+    byId("qualification").append(recheck);
+  }
+  byId("official").replaceChildren(publication(stage.official, stage.recheckNotices));
+  byId("history").replaceChildren(...stage.history.slice().reverse().map((record) => publication(record, stage.recheckNotices)));
   byId("live").replaceChildren(scores(stage.live.rows));
   byId("trial").replaceChildren();
-  byId("observations").replaceChildren(table(["Evidence", "Entrant", "Lap", "ms", "Source", "Role", "Recorder", "Verifier"],
-    stage.observations.map((item) => [item.id, item.entrant, item.lap, item.ms, item.source, item.role, item.recorder, item.verifier ?? "Pending"])));
+  byId("observations").replaceChildren(table(["Evidence", "Entrant", "Lap", "ms", "Source", "Role", "Recorder", "Verification"],
+    stage.observations.map((item) => [item.id, item.entrant, item.lap, item.ms, item.source, item.role, item.recorder, verificationLabel(item)])));
   byId("penalties").replaceChildren(table(["Penalty", "Entrant", "Rule", "Original ms", "Steward"],
     stage.penalties.map((item) => [item.id, item.entrant, item.code, item.ms, item.official])));
+  const deadAppeals = revokedAppealIds(stage);
   byId("appeals").replaceChildren(table(["Appeal", "Entrant", "Basis", "Filed by", "Reason", "Decision"],
     stage.appeals.map((item) => [item.id, item.entrant, item.claim.kind === "lap"
       ? `${item.claim.original} → ${item.claim.replacement}`
       : `${item.claim.penalty} → ${item.claim.requestedMs} ms · ${item.claim.evidence}`,
-    item.filedBy, item.reason, item.decision ? `${item.decision.outcome} · ${item.decision.by} · ${item.decision.reason}` : "Pending"])));
+    item.filedBy, item.reason,
+    deadAppeals.has(item.id)
+      ? `Re-review · cited evidence withdrawn${item.decision ? ` (was ${item.decision.outcome} by ${item.decision.by})` : ""}`
+      : item.decision ? `${item.decision.outcome} · ${item.decision.by} · ${item.decision.reason}` : "Pending"])));
   for (const form of forms) {
     const kind = form.dataset.command;
     const fields = form.elements;
     if (fields.entrant) setOptions(fields.entrant, stage.starters.map((id) => [id, displayEntrant(id)]));
     if (kind === "verify") setOptions(fields.id, stage.observations.filter((item) => !item.verifier).map((item) => [item.id, `${item.id} · ${item.entrant} lap ${item.lap}`]));
+    if (kind === "revoke") setOptions(fields.id, stage.observations.filter((item) => item.role === "supplement" && item.verifier)
+      .map((item) => [item.id, `${item.id} · ${item.entrant} lap ${item.lap} · verified by ${item.verifier}`]));
     if (kind === "decide") setOptions(fields.id, stage.appeals.filter((item) => !item.decision).map((item) => [item.id, `${item.id} · ${item.entrant}`]));
     if (kind === "observe") {
       fields.lap.max = stage.rule.laps;
@@ -109,7 +145,8 @@ function render() {
     }
     const available = {
       start: stage.ready, publish: stage.state !== "scheduled", observe: stage.state !== "scheduled",
-      verify: Boolean(fields.id?.options.length), penalize: stage.state === "running",
+      verify: Boolean(fields.id?.options.length), revoke: Boolean(fields.id?.options.length),
+      penalize: stage.state === "running",
       appeal: stage.state !== "scheduled", decide: Boolean(fields.id?.options.length), trial: stage.starters.length > 0,
     };
     form.hidden = !available[kind];

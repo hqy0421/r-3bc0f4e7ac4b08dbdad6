@@ -8,7 +8,7 @@ const rules: StageRule[] = [
   { id: "plate", name: "East Pier Heat", laps: 2, advance: 2, sources: [], entrants: ["K02", "L14", "M09"] },
 ];
 
-export function sample(): State {
+function buildSample(): State {
   const state: State = {
     schema: 1, version: 0,
     entrants: { A12: "Aster", B07: "Bramble", C21: "Cypress", D05: "Dahlia", E18: "Elm",
@@ -22,9 +22,8 @@ export function sample(): State {
     send(stage, "start", "Grid desk");
     for (const [entrant, values] of Object.entries(laps)) {
       values.forEach((ms, index) => {
-        const id = `E${state.version + 1}`;
         send(stage, "observe", "Timing A", { entrant, lap: index + 1, ms, source: "Timing loop", role: "primary" });
-        send(stage, "verify", "Timing B", { id });
+        send(stage, "verify", "Timing B", { id: `E${state.version}` });
       });
     }
   }
@@ -35,5 +34,12 @@ export function sample(): State {
   send("semi", "publish", "Results desk", { reason: "Semi-final timing confirmed" });
   send("plate", "start", "Grid desk");
   return state;
+}
+
+const baseline: State = buildSample();
+
+/** Every caller gets an independent copy so parallel tests never share a mutable meet. */
+export function sample(): State {
+  return structuredClone(baseline);
 }
 

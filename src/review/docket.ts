@@ -1,12 +1,14 @@
 import { stageFor } from "../tournament/model.ts";
 import type { Appeal, State } from "../tournament/model.ts";
 import { effectiveBasis } from "../scoring/race.ts";
+import { appealReliesOnRevoked } from "./recheck.ts";
 
 export type DocketStatus = "pending" | "recheck" | "accepted" | "denied";
 
 export type DocketItem = {
   appeal: Appeal;
   status: DocketStatus;
+  revokedBasis: boolean;
   claimedDifferenceMs: number | null;
   publishedEffect: boolean;
   carriedEditions: number[];
@@ -54,10 +56,13 @@ export function docket(state: State, stageId: string, options: {
           && entry.penalties.some((item) => item.id === claim.penalty && item.ms === claim.requestedMs)))
         .map((version) => version.number);
     }
-    const status = appeal.decision?.outcome ?? (correct ? "pending" : "recheck");
+    const revokedBasis = appealReliesOnRevoked(state, appeal);
+    const baseStatus = appeal.decision?.outcome ?? (correct ? "pending" : "recheck");
+    // A withdrawn approval reopens even an already decided case for re-review.
+    const status = revokedBasis && baseStatus !== "denied" ? "recheck" : baseStatus;
     if (options.status && options.status !== status) continue;
     items.push({
-      appeal, status, claimedDifferenceMs: difference, effectiveBasis: selected, carriedEditions,
+      appeal, status, revokedBasis, claimedDifferenceMs: difference, effectiveBasis: selected, carriedEditions,
       publishedEffect: appeal.decision?.outcome === "accepted" && carriedEditions.length > 0,
     });
   }

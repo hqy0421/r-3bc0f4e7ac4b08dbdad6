@@ -24,6 +24,7 @@
   <section><h3>Timing evidence</h3><div id="observations"></div>
     <form data-command="observe"><label>Entrant<select name="entrant" required></select></label><label>Lap<input name="lap" type="number" min="1" value="1" required></label><label>Milliseconds<input name="ms" type="number" min="1" max="9000000" required></label><label>Source<input name="source" required></label><label>Role<select name="role"><option value="primary">Primary</option><option value="supplement">Supplemental</option></select></label><label>Recorder<input name="actor" required></label><button>Record reading</button></form>
     <form data-command="verify"><label>Unverified evidence<select name="id" required></select></label><label>Verifier<input name="actor" required></label><button>Verify reading</button></form>
+    <form data-command="revoke"><label>Approved supplemental evidence<select name="id" required></select></label><label>Withdrawal reason<input name="reason" required></label><label>Original verifier<input name="actor" required></label><button>Withdraw approval</button></form>
   </section>
   <section><h3>Track penalties</h3><div id="penalties"></div>
     <form data-command="penalize"><label>Entrant<select name="entrant" required></select></label><label>Penalty<select name="code"><option value="track-limit">Track limit · 4 s</option><option value="unsafe-release">Unsafe release · 9 s</option></select></label><label>Steward<input name="actor" required></label><button>Record penalty</button></form>

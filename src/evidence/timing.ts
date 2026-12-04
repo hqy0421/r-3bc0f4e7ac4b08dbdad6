@@ -48,6 +48,25 @@ export function verifyObservation(state: State, stage: Stage, id: string, actor:
   requireRule(actor.toLowerCase() !== item.recorder.toLowerCase(), "An independent verifier is required");
   requireRule(!item.verifier, "Observation has already been verified");
   item.verifier = actor;
+  (item.verification ??= []).push({ by: actor, version: state.version + 1 });
+  return item;
+}
+
+/**
+ * Withdraw an earlier verification. Only the operator who granted the current approval
+ * may withdraw it, and only with a stated reason. The reading loses its effective
+ * status; the original approval and this revocation both remain on the audit chain.
+ */
+export function revokeVerification(state: State, stage: Stage, id: string, actor: string, reason: string) {
+  const item = observationFor(state, id);
+  requireRule(item.stage === stage.rule.id, "Observation belongs to another stage");
+  requireRule(item.role === "supplement", "Only supplemental evidence approvals can be withdrawn");
+  const approval = item.verification?.at(-1);
+  requireRule(approval && !approval.revoked, "Evidence has no current approval to withdraw", 409);
+  requireRule(approval.by.toLowerCase() === actor.toLowerCase(),
+    "Only the verifier who granted the current approval can withdraw it");
+  approval.revoked = { by: actor, reason, version: state.version + 1 };
+  item.verifier = undefined;
   return item;
 }
 

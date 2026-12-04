@@ -1,4 +1,5 @@
 import type { Publication, Stage, State } from "../tournament/model.ts";
+import { isRevoked } from "../tournament/model.ts";
 
 type Finding = {
   stage?: string;
@@ -55,6 +56,26 @@ export function integrityReport(state: State, stage?: Stage) {
         add("verification", "Recorder and verifier coincide", [row.id], id);
       }
       if (!actual.has(row.entrant)) add("observation-grid", "Recorded reading has no starter", [row.id], id);
+      const history = row.verification ?? [];
+      if (history.length) {
+        const latest = history.at(-1)!;
+        if (latest.revoked && row.verifier) add("revocation-state", "Revoked reading still carries a current verifier", [row.id], id);
+        if (!latest.revoked && !row.verifier) add("verification", "Approved reading has no current verifier", [row.id], id);
+        for (const entry of history) {
+          if (entry.by.toLowerCase() === row.recorder.toLowerCase()) {
+            add("verification", "Recorder and verifier coincide", [row.id], id);
+          }
+          if (entry.revoked && entry.revoked.by.toLowerCase() !== entry.by.toLowerCase()) {
+            add("revocation-chain", "A verification was withdrawn by someone other than its verifier", [row.id], id);
+          }
+        }
+      } else if (row.verifier) {
+        add("verification", "Current verifier is missing from the approval audit chain", [row.id], id);
+      }
+      if (isRevoked(row)) {
+        add("recheck-open", "Supplemental evidence approval is withdrawn and re-review is open",
+          [row.id], id, "note");
+      }
     }
     if (!item.history.length && item.state === "running") {
       add("unpublished", "Running stage has no official result yet", [], id, "note");
@@ -71,10 +92,13 @@ export function integrityReport(state: State, stage?: Stage) {
       const identifiers = [String(edition.number), driver, key];
       if (!record) {
         add("reading-missing", "Official edition refers to a missing observation", identifiers, id);
-      } else if (record.stage !== id || record.entrant !== driver || !record.verifier) {
-        add("invalid-reading", "Official edition uses a reading from the wrong stage or driver, or an unverified reading",
-          identifiers, id);
+      } else if (record.stage !== id || record.entrant !== driver) {
+        add("invalid-reading", "Official edition uses a reading from the wrong stage or driver", identifiers, id);
+      } else if (!record.verifier && !isRevoked(record)) {
+        add("invalid-reading", "Official edition uses an unverified reading", identifiers, id);
       }
+      // A revoked reading kept inside a frozen historical edition is expected: the
+      // edition was signed while the approval stood. The recheck-open note flags it.
     }
   }
 }
